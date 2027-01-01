@@ -1,1 +1,15 @@
-{"name":"Buku Kas Roastery & Rumah","short_name":"Buku Kas","start_url":"./index.html","display":"standalone","background_color":"#ffffff","theme_color":"#78350f"}
+{
+  "name": "Buku Kas Roastery & Rumah",
+  "short_name": "Buku Kas",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#2c1e16",
+  "icons": [
+    {
+      "src": "icon.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}
