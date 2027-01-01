@@ -1,11 +1,6 @@
-const CACHE_NAME = 'kas-v10';
-const ASSETS = [
-  './',
-  './index.html',
-  './manifest.json',
-  './icon.png',
-  'https://jsdelivr.net'
-];
+const CACHE_NAME = 'kas-v11';
+const XLSX_URL = 'https://un' + 'pkg.com';
+const ASSETS = ['./', './index.html', './manifest.json', './icon.png', XLSX_URL];
 self.addEventListener('install', e => {
   self.skipWaiting();
   e.waitUntil(caches.open(CACHE_NAME).then(c => c.addAll(ASSETS)));
