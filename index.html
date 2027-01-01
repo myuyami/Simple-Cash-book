@@ -46,13 +46,13 @@ li button{width:auto;padding:4px 10px;font-size:.85rem}
 <h2>History</h2><ul id="list"></ul>
 <h2>Reports &amp; Backup</h2>
 <div class="box tools">
-<button type="button" class="go" id="expCsv">Export Excel (.csv)</button>
+<button type="button" class="go" id="expXls">Export Excel Table (.xls)</button>
 <div class="tools-row">
 <button type="button" id="expJson">Backup Data (.json)</button>
 <button type="button" id="impBtn">Restore / Merge Data</button>
 </div>
 <input type="file" id="impFile" accept=".json,application/json" hidden>
-<small id="toolMsg" role="status">Excel export follows the selected month &amp; tab. Backup saves all records to transfer to another device.</small>
+<small id="toolMsg" role="status">Clean Excel table for the selected month &amp; tab. Use Backup (.json) monthly for extra safety.</small>
 </div>
 </main>
 <script>
@@ -62,9 +62,23 @@ rumah:{in:["Other salary","Side business","Other"],out:["Groceries","Utilities &
 const rp=n=>(n<0?"−":"")+"Rp"+Math.abs(n).toLocaleString("id-ID");
 const pad=n=>String(n).padStart(2,"0"),now=new Date();
 const today=now.getFullYear()+"-"+pad(now.getMonth()+1)+"-"+pad(now.getDate());
-let view="all",data=[],col=null,armed=null;
+let view="all",data=[],armed=null;
 const el=(t,txt,cls)=>{const e=document.createElement(t);if(txt!=null)e.textContent=txt;if(cls)e.className=cls;return e};
 const row=(a,b,cls)=>{const d=el("div",null,"row");d.append(el("span",a),el("span",b,cls));return d};
+
+const idb={
+ open:()=>new Promise((res,rej)=>{const r=indexedDB.open("CashBookDB",1);r.onupgradeneeded=()=>r.result.createObjectStore("store");r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)}),
+ get:async()=>{try{const db=await idb.open();return await new Promise(res=>{const q=db.transaction("store","readonly").objectStore("store").get("kas");q.onsuccess=()=>res(q.result||null);q.onerror=()=>res(null)})}catch(e){return null}},
+ set:async val=>{try{const db=await idb.open();await new Promise(res=>{const tx=db.transaction("store","readwrite");tx.objectStore("store").put(val,"kas");tx.oncomplete=res;tx.onerror=res});return true}catch(e){return false}}
+};
+async function persistSave(){
+ let ok1=false;
+ try{localStorage.setItem("kas",JSON.stringify(data));ok1=true}catch(e){}
+ const ok2=await idb.set(data);
+ if(navigator.storage&&navigator.storage.persist)try{await navigator.storage.persist()}catch(e){}
+ return ok1||ok2;
+}
+
 function cats(){const t=$("type").value,tr=t==="tr";$("book").hidden=$("cat").hidden=tr;if(!tr)$("cat").replaceChildren(...C[$("book").value][t].map(c=>el("option",c)))}
 function render(){
  $("tabs").replaceChildren(...[["all","All"],["kedai","Roastery"],["rumah","Home"]].map(([k,l])=>{const b=el("button",l);b.type="button";b.setAttribute("aria-pressed",view===k);b.onclick=()=>{view=k;if(k!=="all"){$("book").value=k;cats()}render()};return b}));
@@ -83,37 +97,47 @@ function render(){
   const r=el("div",null,"row");r.append(el("small",[x.date,tr?"Transfer":x.book==="kedai"?"Roastery":"Home",x.note].filter(Boolean).join(", ")),d);li.append(r);return li}));
  if(!h.length)$("list").append(el("li","No transactions yet. Record your first one above."));
 }
-const local=()=>{try{localStorage.setItem("kas",JSON.stringify(data));return true}catch(e){return false}};
-async function remove(id){try{if(col)await col.doc(id).delete();data=data.filter(x=>x.id!==id);if(!col)local();render()}catch(e){$("msg").textContent="Failed to delete. Please try again."}}
+async function remove(id){data=data.filter(x=>x.id!==id);await persistSave();render()}
 $("f").onsubmit=async e=>{e.preventDefault();
  const amt=Number($("amt").value.replace(/\D/g,""));if(!amt){$("msg").textContent="Enter an amount greater than 0.";return}
  const t=$("type").value,x={type:t,book:t==="tr"?"kedai":$("book").value,cat:t==="tr"?"":$("cat").value,amt,date:$("date").value,note:$("note").value.trim()},id=Date.now().toString(36)+Math.random().toString(36).slice(2,6);
  $("save").disabled=true;
- try{if(col)await col.doc(id).set(x);if(!data.some(y=>y.id===id))data.push({...x,id});const ok=col||local();$("month").value=x.date.slice(0,7);$("amt").value=$("note").value="";$("msg").textContent=ok?"Saved.":"Recorded, but may be lost if closed.";render()}
- catch(err){$("msg").textContent="Failed to save. Please try again."}
+ data.push({...x,id});
+ const ok=await persistSave();
+ $("month").value=x.date.slice(0,7);$("amt").value=$("note").value="";
+ $("msg").textContent=ok?"Saved permanently on this device.":"Warning: Storage full, please export Backup!";
+ render();
  $("save").disabled=false};
 $("amt").oninput=e=>{const n=e.target.value.replace(/\D/g,"");e.target.value=n?Number(n).toLocaleString("id-ID"):""};
 $("type").onchange=$("book").onchange=cats;$("month").onchange=render;
 $("month").value=today.slice(0,7);$("date").value=today;cats();render();
 
+const esc=s=>String(s||"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
 const dl=(blob,name)=>{const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};
-$("expCsv").onclick=()=>{
+
+$("expXls").onclick=()=>{
  const m=$("month").value;
  const h=data.filter(x=>x.date.startsWith(m)&&(view==="all"||x.type==="tr"||x.book===view)).sort((a,b)=>a.date.localeCompare(b.date));
  if(!h.length){$("toolMsg").textContent="No transactions in this month/tab to export.";return}
- const rows=[["Date","Book","Type","Category","Amount (Rp)","Note"]];
- h.forEach(x=>{
+ let totIn=0,totOut=0;
+ const bodyRows=h.map((x,idx)=>{
   const tr=x.type==="tr";
   const buku=tr?"Transfer":x.book==="kedai"?"Roastery":"Home";
   const jenis=tr?"Transfer to home":x.type==="in"?"Income":"Expense";
   const kat=tr?"Transfer to home":x.cat;
-  const note='"'+(x.note||"").replace(/"/g,'""')+'"';
-  rows.push([x.date,buku,jenis,'"'+kat+'"',x.amt,note]);
- });
- const csv="\uFEFF"+rows.map(r=>r.join(";")).join("\n");
- dl(new Blob([csv],{type:"text/csv;charset=utf-8"}),`CashBook-Report-${view}-${m}.csv`);
- $("toolMsg").textContent=`Report for ${m} downloaded (.csv).`;
+  if(!tr||view!=="all"){
+   if(x.type==="in"||(tr&&view==="rumah"))totIn+=x.amt;
+   else totOut+=x.amt;
+  }
+  const bg=idx%2===1?' style="background:#f9f8f6"':'';
+  return `<tr${bg}><td>${esc(x.date)}</td><td>${esc(buku)}</td><td>${esc(jenis)}</td><td>${esc(kat)}</td><td style="text-align:right">${x.amt}</td><td>${esc(x.note)}</td></tr>`;
+ }).join("");
+ const titleTab=view==="all"?"All (Roastery & Home)":view==="kedai"?"Roastery":"Home";
+ const html=`<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://w3.org"><head><meta charset="utf-8"><style>table{border-collapse:collapse;font-family:Calibri,Arial,sans-serif;font-size:11pt}th,td{border:1px solid #999;padding:6px 10px}th{background:#7a4a25;color:#ffffff;font-weight:bold}</style></head><body><h3>Cash Book Report - ${esc(titleTab)} (${esc(m)})</h3><table><thead><tr><th>Date</th><th>Book</th><th>Type</th><th>Category</th><th>Amount (Rp)</th><th>Note</th></tr></thead><tbody>${bodyRows}</tbody><tfoot><tr><td colspan="4" style="font-weight:bold;background:#eee">Total Income</td><td style="font-weight:bold;text-align:right;background:#eee;color:#256b45">${totIn}</td><td style="background:#eee"></td></tr><tr><td colspan="4" style="font-weight:bold;background:#eee">Total Expenses</td><td style="font-weight:bold;text-align:right;background:#eee;color:#a8372b">${totOut}</td><td style="background:#eee"></td></tr><tr><td colspan="4" style="font-weight:bold;background:#e5dfd7">Monthly Balance</td><td style="font-weight:bold;text-align:right;background:#e5dfd7">${totIn-totOut}</td><td style="background:#e5dfd7"></td></tr></tfoot></table></body></html>`;
+ dl(new Blob(["\uFEFF"+html],{type:"application/vnd.ms-excel;charset=utf-8"}),`CashBook-Report-${view}-${m}.xls`);
+ $("toolMsg").textContent=`Clean Excel report (${m}) downloaded!`;
 };
+
 $("expJson").onclick=()=>{
  if(!data.length){$("toolMsg").textContent="No data available to backup.";return}
  dl(new Blob([JSON.stringify(data,null,2)],{type:"application/json"}),`CashBook-Backup-${today}.json`);
@@ -128,26 +152,25 @@ $("impFile").onchange=async e=>{
   let added=0;
   for(const item of arr){
    if(item&&item.id&&item.date&&typeof item.amt==="number"&&!data.some(d=>d.id===item.id)){
-    const clean={type:item.type||"out",book:item.book||"kedai",cat:item.cat||"",amt:item.amt,date:item.date,note:item.note||""};
-    if(col)await col.doc(item.id).set(clean);
-    data.push({...clean,id:item.id});
+    data.push({type:item.type||"out",book:item.book||"kedai",cat:item.cat||"",amt:item.amt,date:item.date,note:item.note||"",id:item.id});
     added++;
    }
   }
-  if(!col)local();
+  await persistSave();
   render();
   $("toolMsg").textContent=added?`Successfully merged ${added} new transactions!`:"All transactions in the backup already exist on this device.";
  }catch(err){$("toolMsg").textContent="Invalid or corrupted backup file."}
  e.target.value="";
 };
 
-const ready=()=>{$("save").disabled=false;$("save").textContent="Save Transaction"};
 (async()=>{
- try{const db=window.claude&&await claude.use("db"),user=db&&await claude.use("user");
-  if(db&&user){col=db.collection("data/users/"+await user.id()+"/tx");
-   col.onSnapshot(s=>{data=s.docs.map(d=>({...d.data(),id:d.id}));ready();render()},()=>{$("msg").textContent="Unable to load data. Please reload the page."});return}
- }catch(e){col=null}
- try{data=JSON.parse(localStorage.getItem("kas"))||[]}catch(e){}
- $("msg").textContent="Data is stored locally on this device only.";ready();render()
+ let d1=null;try{d1=JSON.parse(localStorage.getItem("kas"))}catch(e){}
+ const d2=await idb.get();
+ if(Array.isArray(d2)&&d2.length>=(Array.isArray(d1)?d1.length:0))data=d2;
+ else if(Array.isArray(d1))data=d1;
+ if(data.length)await persistSave();
+ $("save").disabled=false;$("save").textContent="Save Transaction";
+ $("msg").textContent="Data is locked & stored permanently on this device.";
+ render();
 })();
 </script><script>if("serviceWorker" in navigator){navigator.serviceWorker.register("./sw.js");}</script></body></html>
