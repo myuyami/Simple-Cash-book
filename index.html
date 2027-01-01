@@ -1,7 +1,7 @@
 <!doctype html>
-<html lang="id"><head><meta charset="utf-8">
+<html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Buku Kas</title>
+<title>Cash Book</title>
 <link rel="manifest" href="manifest.json">
 <link rel="icon" type="image/png" href="icon.png">
 <link rel="apple-touch-icon" href="icon.png">
@@ -27,38 +27,38 @@ li button{width:auto;padding:4px 10px;font-size:.85rem}
 .tools{display:grid;gap:8px;margin-top:8px}
 .tools-row{display:flex;gap:8px}
 </style></head><body><main>
-<h1>Buku kas</h1>
+<h1>Cash Book</h1>
 <div class="tabs" id="tabs"></div>
-<input type="month" id="month" aria-label="Bulan">
+<input type="month" id="month" aria-label="Month">
 <div class="box" id="sum"></div>
-<h2>Catat transaksi</h2>
+<h2>Record Transaction</h2>
 <form id="f" class="box">
-<select id="type" aria-label="Jenis"><option value="out">Pengeluaran</option><option value="in">Pemasukan</option><option value="tr">Ambil uang kedai untuk rumah</option></select>
-<select id="book" aria-label="Buku"><option value="kedai">Roastery</option><option value="rumah">Rumah tangga</option></select>
-<select id="cat" aria-label="Kategori"></select>
-<input id="amt" inputmode="numeric" placeholder="Jumlah (Rp)" aria-label="Jumlah" required>
-<input id="date" type="date" aria-label="Tanggal" required>
-<input id="note" placeholder="Catatan, mis. green bean Gayo 10 kg" aria-label="Catatan" maxlength="100">
-<button class="go" id="save" disabled>Memuat data…</button>
+<select id="type" aria-label="Type"><option value="out">Expense</option><option value="in">Income</option><option value="tr">Transfer shop funds to home</option></select>
+<select id="book" aria-label="Book"><option value="kedai">Roastery</option><option value="rumah">Home</option></select>
+<select id="cat" aria-label="Category"></select>
+<input id="amt" inputmode="numeric" placeholder="Amount (Rp)" aria-label="Amount" required>
+<input id="date" type="date" aria-label="Date" required>
+<input id="note" placeholder="Note, e.g., Gayo green beans 10 kg" aria-label="Note" maxlength="100">
+<button class="go" id="save" disabled>Loading data…</button>
 <small id="msg" role="status"></small>
 </form>
-<h2>Pengeluaran per kategori</h2><div id="cats" class="box"></div>
-<h2>Riwayat</h2><ul id="list"></ul>
-<h2>Laporan &amp; Cadangan Data</h2>
+<h2>Expenses by Category</h2><div id="cats" class="box"></div>
+<h2>History</h2><ul id="list"></ul>
+<h2>Reports &amp; Backup</h2>
 <div class="box tools">
-<button type="button" class="go" id="expCsv">Download Laporan Excel (.csv)</button>
+<button type="button" class="go" id="expCsv">Export Excel (.csv)</button>
 <div class="tools-row">
 <button type="button" id="expJson">Backup Data (.json)</button>
-<button type="button" id="impBtn">Pulihkan / Gabung Data</button>
+<button type="button" id="impBtn">Restore / Merge Data</button>
 </div>
 <input type="file" id="impFile" accept=".json,application/json" hidden>
-<small id="toolMsg" role="status">Export Excel mengikuti bulan &amp; tab di atas. Backup menyimpan semua data untuk dipindah ke tablet lain.</small>
+<small id="toolMsg" role="status">Excel export follows the selected month &amp; tab. Backup saves all records to transfer to another device.</small>
 </div>
 </main>
 <script>
 const $=id=>document.getElementById(id);
-const C={kedai:{in:["Penjualan minuman","Penjualan biji sangrai","Jasa roasting","Grosir / reseller","Lainnya"],out:["Green bean","Susu & bahan","Kemasan","Gas & listrik","Gaji karyawan","Sewa tempat","Perawatan mesin","Pemasaran","Lainnya"]},
-rumah:{in:["Gaji lain","Usaha sampingan","Lainnya"],out:["Belanja dapur","Listrik, air, internet","Sekolah anak","Transportasi","Kesehatan","Cicilan","Tabungan","Hiburan","Lainnya"]}};
+const C={kedai:{in:["Beverage sales","Roasted beans sales","Roasting service","Wholesale / reseller","Other"],out:["Green beans","Milk & ingredients","Packaging","Gas & electricity","Staff wages","Rent","Machine maintenance","Marketing","Other"]},
+rumah:{in:["Other salary","Side business","Other"],out:["Groceries","Utilities & internet","School fees","Transportation","Healthcare","Installments","Savings","Entertainment","Other"]}};
 const rp=n=>(n<0?"−":"")+"Rp"+Math.abs(n).toLocaleString("id-ID");
 const pad=n=>String(n).padStart(2,"0"),now=new Date();
 const today=now.getFullYear()+"-"+pad(now.getMonth()+1)+"-"+pad(now.getDate());
@@ -67,30 +67,30 @@ const el=(t,txt,cls)=>{const e=document.createElement(t);if(txt!=null)e.textCont
 const row=(a,b,cls)=>{const d=el("div",null,"row");d.append(el("span",a),el("span",b,cls));return d};
 function cats(){const t=$("type").value,tr=t==="tr";$("book").hidden=$("cat").hidden=tr;if(!tr)$("cat").replaceChildren(...C[$("book").value][t].map(c=>el("option",c)))}
 function render(){
- $("tabs").replaceChildren(...[["all","Gabungan"],["kedai","Roastery"],["rumah","Rumah"]].map(([k,l])=>{const b=el("button",l);b.type="button";b.setAttribute("aria-pressed",view===k);b.onclick=()=>{view=k;if(k!=="all"){$("book").value=k;cats()}render()};return b}));
+ $("tabs").replaceChildren(...[["all","All"],["kedai","Roastery"],["rumah","Home"]].map(([k,l])=>{const b=el("button",l);b.type="button";b.setAttribute("aria-pressed",view===k);b.onclick=()=>{view=k;if(k!=="all"){$("book").value=k;cats()}render()};return b}));
  const m=data.filter(x=>x.date.startsWith($("month").value));
- const items=m.flatMap(x=>x.type!=="tr"?[x]:view==="all"?[]:[{...x,type:view==="kedai"?"out":"in",book:view,cat:"Ambil untuk rumah"}]).filter(x=>view==="all"||x.book===view);
+ const items=m.flatMap(x=>x.type!=="tr"?[x]:view==="all"?[]:[{...x,type:view==="kedai"?"out":"in",book:view,cat:"Transfer to home"}]).filter(x=>view==="all"||x.book===view);
  const tot=t=>items.filter(x=>x.type===t).reduce((s,x)=>s+x.amt,0),i=tot("in"),o=tot("out");
- $("sum").replaceChildren(el("small","Sisa bulan ini"),el("div",rp(i-o),"big "+(i<o?"out":"")),row("Pemasukan",rp(i),"in"),row("Pengeluaran",rp(o),"out"));
- const g={};items.filter(x=>x.type==="out").forEach(x=>{const k=view==="all"?(x.book==="kedai"?"Roastery: ":"Rumah: ")+x.cat:x.cat;g[k]=(g[k]||0)+x.amt});
+ $("sum").replaceChildren(el("small","Monthly Balance"),el("div",rp(i-o),"big "+(i<o?"out":"")),row("Income",rp(i),"in"),row("Expenses",rp(o),"out"));
+ const g={};items.filter(x=>x.type==="out").forEach(x=>{const k=view==="all"?(x.book==="kedai"?"Roastery: ":"Home: ")+x.cat:x.cat;g[k]=(g[k]||0)+x.amt});
  const bars=Object.entries(g).sort((a,b)=>b[1]-a[1]).flatMap(([k,v])=>{const p=Math.round(v/o*100),b=el("div",null,"bar");b.style.width=p+"%";return[row(k,rp(v)+" ("+p+"%)"),b]});
- $("cats").replaceChildren(...bars.length?bars:[el("small","Belum ada pengeluaran bulan ini.")]);
+ $("cats").replaceChildren(...bars.length?bars:[el("small","No expenses recorded this month.")]);
  const h=m.filter(x=>view==="all"||x.type==="tr"||x.book===view).sort((a,b)=>b.date.localeCompare(a.date));
  $("list").replaceChildren(...h.map(x=>{const li=el("li"),tr=x.type==="tr",inc=x.type==="in"||(tr&&view==="rumah");
   const sign=tr&&view==="all"?"⇄ ":inc?"+":"−";
-  li.append(row(tr?"Ambil untuk rumah":x.cat,sign+rp(x.amt),tr&&view==="all"?"":inc?"in":"out"));
-  const d=el("button",armed===x.id?"Yakin hapus?":"Hapus");d.onclick=()=>{if(armed!==x.id){armed=x.id;render()}else remove(x.id)};
-  const r=el("div",null,"row");r.append(el("small",[x.date,tr?"Transfer":x.book==="kedai"?"Roastery":"Rumah",x.note].filter(Boolean).join(", ")),d);li.append(r);return li}));
- if(!h.length)$("list").append(el("li","Belum ada transaksi. Catat yang pertama di formulir atas."));
+  li.append(row(tr?"Transfer to home":x.cat,sign+rp(x.amt),tr&&view==="all"?"":inc?"in":"out"));
+  const d=el("button",armed===x.id?"Confirm delete?":"Delete");d.onclick=()=>{if(armed!==x.id){armed=x.id;render()}else remove(x.id)};
+  const r=el("div",null,"row");r.append(el("small",[x.date,tr?"Transfer":x.book==="kedai"?"Roastery":"Home",x.note].filter(Boolean).join(", ")),d);li.append(r);return li}));
+ if(!h.length)$("list").append(el("li","No transactions yet. Record your first one above."));
 }
 const local=()=>{try{localStorage.setItem("kas",JSON.stringify(data));return true}catch(e){return false}};
-async function remove(id){try{if(col)await col.doc(id).delete();data=data.filter(x=>x.id!==id);if(!col)local();render()}catch(e){$("msg").textContent="Gagal menghapus. Coba lagi."}}
+async function remove(id){try{if(col)await col.doc(id).delete();data=data.filter(x=>x.id!==id);if(!col)local();render()}catch(e){$("msg").textContent="Failed to delete. Please try again."}}
 $("f").onsubmit=async e=>{e.preventDefault();
- const amt=Number($("amt").value.replace(/\D/g,""));if(!amt){$("msg").textContent="Isi jumlah lebih dari 0.";return}
+ const amt=Number($("amt").value.replace(/\D/g,""));if(!amt){$("msg").textContent="Enter an amount greater than 0.";return}
  const t=$("type").value,x={type:t,book:t==="tr"?"kedai":$("book").value,cat:t==="tr"?"":$("cat").value,amt,date:$("date").value,note:$("note").value.trim()},id=Date.now().toString(36)+Math.random().toString(36).slice(2,6);
  $("save").disabled=true;
- try{if(col)await col.doc(id).set(x);if(!data.some(y=>y.id===id))data.push({...x,id});const ok=col||local();$("month").value=x.date.slice(0,7);$("amt").value=$("note").value="";$("msg").textContent=ok?"Tersimpan.":"Tercatat, tapi hilang jika halaman ditutup.";render()}
- catch(err){$("msg").textContent="Gagal menyimpan. Coba lagi."}
+ try{if(col)await col.doc(id).set(x);if(!data.some(y=>y.id===id))data.push({...x,id});const ok=col||local();$("month").value=x.date.slice(0,7);$("amt").value=$("note").value="";$("msg").textContent=ok?"Saved.":"Recorded, but may be lost if closed.";render()}
+ catch(err){$("msg").textContent="Failed to save. Please try again."}
  $("save").disabled=false};
 $("amt").oninput=e=>{const n=e.target.value.replace(/\D/g,"");e.target.value=n?Number(n).toLocaleString("id-ID"):""};
 $("type").onchange=$("book").onchange=cats;$("month").onchange=render;
@@ -100,24 +100,24 @@ const dl=(blob,name)=>{const a=document.createElement("a");a.href=URL.createObje
 $("expCsv").onclick=()=>{
  const m=$("month").value;
  const h=data.filter(x=>x.date.startsWith(m)&&(view==="all"||x.type==="tr"||x.book===view)).sort((a,b)=>a.date.localeCompare(b.date));
- if(!h.length){$("toolMsg").textContent="Tidak ada transaksi di bulan/tab ini untuk di-export.";return}
- const rows=[["Tanggal","Buku","Jenis","Kategori","Jumlah (Rp)","Catatan"]];
+ if(!h.length){$("toolMsg").textContent="No transactions in this month/tab to export.";return}
+ const rows=[["Date","Book","Type","Category","Amount (Rp)","Note"]];
  h.forEach(x=>{
   const tr=x.type==="tr";
-  const buku=tr?"Transfer":x.book==="kedai"?"Roastery":"Rumah tangga";
-  const jenis=tr?"Ambil untuk rumah":x.type==="in"?"Pemasukan":"Pengeluaran";
-  const kat=tr?"Ambil untuk rumah":x.cat;
+  const buku=tr?"Transfer":x.book==="kedai"?"Roastery":"Home";
+  const jenis=tr?"Transfer to home":x.type==="in"?"Income":"Expense";
+  const kat=tr?"Transfer to home":x.cat;
   const note='"'+(x.note||"").replace(/"/g,'""')+'"';
   rows.push([x.date,buku,jenis,'"'+kat+'"',x.amt,note]);
  });
  const csv="\uFEFF"+rows.map(r=>r.join(";")).join("\n");
- dl(new Blob([csv],{type:"text/csv;charset=utf-8"}),`Laporan-Kas-${view}-${m}.csv`);
- $("toolMsg").textContent=`Laporan ${m} berhasil diunduh (.csv).`;
+ dl(new Blob([csv],{type:"text/csv;charset=utf-8"}),`CashBook-Report-${view}-${m}.csv`);
+ $("toolMsg").textContent=`Report for ${m} downloaded (.csv).`;
 };
 $("expJson").onclick=()=>{
- if(!data.length){$("toolMsg").textContent="Belum ada data untuk di-backup.";return}
- dl(new Blob([JSON.stringify(data,null,2)],{type:"application/json"}),`Backup-BukuKas-${today}.json`);
- $("toolMsg").textContent=`Backup ${data.length} transaksi berhasil diunduh.`;
+ if(!data.length){$("toolMsg").textContent="No data available to backup.";return}
+ dl(new Blob([JSON.stringify(data,null,2)],{type:"application/json"}),`CashBook-Backup-${today}.json`);
+ $("toolMsg").textContent=`Backed up ${data.length} transactions.`;
 };
 $("impBtn").onclick=()=>$("impFile").click();
 $("impFile").onchange=async e=>{
@@ -136,18 +136,18 @@ $("impFile").onchange=async e=>{
   }
   if(!col)local();
   render();
-  $("toolMsg").textContent=added?`Berhasil menggabungkan ${added} transaksi baru!`:"Semua data di file backup sudah ada di perangkat ini.";
- }catch(err){$("toolMsg").textContent="File backup tidak valid atau rusak."}
+  $("toolMsg").textContent=added?`Successfully merged ${added} new transactions!`:"All transactions in the backup already exist on this device.";
+ }catch(err){$("toolMsg").textContent="Invalid or corrupted backup file."}
  e.target.value="";
 };
 
-const ready=()=>{$("save").disabled=false;$("save").textContent="Simpan transaksi"};
+const ready=()=>{$("save").disabled=false;$("save").textContent="Save Transaction"};
 (async()=>{
  try{const db=window.claude&&await claude.use("db"),user=db&&await claude.use("user");
   if(db&&user){col=db.collection("data/users/"+await user.id()+"/tx");
-   col.onSnapshot(s=>{data=s.docs.map(d=>({...d.data(),id:d.id}));ready();render()},()=>{$("msg").textContent="Data tidak bisa dimuat. Muat ulang halaman."});return}
+   col.onSnapshot(s=>{data=s.docs.map(d=>({...d.data(),id:d.id}));ready();render()},()=>{$("msg").textContent="Unable to load data. Please reload the page."});return}
  }catch(e){col=null}
  try{data=JSON.parse(localStorage.getItem("kas"))||[]}catch(e){}
- $("msg").textContent="Data hanya disimpan di perangkat ini.";ready();render()
+ $("msg").textContent="Data is stored locally on this device only.";ready();render()
 })();
 </script><script>if("serviceWorker" in navigator){navigator.serviceWorker.register("./sw.js");}</script></body></html>
