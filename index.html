@@ -1,8 +1,7 @@
 <!doctype html>
 <html lang="id"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Simple Cash book</title>
-<meta name="claude:search" content="Aplikasi catatan pemasukan dan pengeluaran yang memisahkan kas kedai kopi roastery dan rumah tangga. Ada ringkasan bulanan, rincian per kategori, dan riwayat transaksi.">
+<title>Buku Kas</title>
 <link rel="manifest" href="manifest.json">
 <link rel="icon" type="image/png" href="icon.png">
 <link rel="apple-touch-icon" href="icon.png">
@@ -12,7 +11,7 @@
 :root[data-theme=dark]{color-scheme:dark;--bg:#191410;--card:#241d18;--ink:#f1e9df;--mute:#aa9e92;--line:#43372d;--acc:#d39a66;--on:#231a14;--in:#72cc9a;--out:#f08c7e}
 html{scroll-padding-top:env(safe-area-inset-top,0px)}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,sans-serif}
-main{max-width:520px;margin:auto;padding:16px}
+main{max-width:520px;margin:auto;padding:16px 16px 32px}
 h1{font:600 1.5rem Georgia,serif;margin:0 0 12px}h2{font:600 1.1rem Georgia,serif;margin:24px 0 8px}
 button,input,select{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px;min-width:0;width:100%}
 button{cursor:pointer}button[aria-pressed=true],.go{background:var(--acc);color:var(--on);border-color:var(--acc)}
@@ -25,7 +24,9 @@ form{display:grid;gap:8px}
 .bar{height:8px;background:var(--acc);border-radius:4px;margin:3px 0 10px}
 li{list-style:none;border-bottom:1px solid var(--line);padding:8px 0}ul{padding:0;margin:0}
 li button{width:auto;padding:4px 10px;font-size:.85rem}
-</style><link rel="manifest" href="manifest.json"></head><body><main>
+.tools{display:grid;gap:8px;margin-top:8px}
+.tools-row{display:flex;gap:8px}
+</style></head><body><main>
 <h1>Buku kas</h1>
 <div class="tabs" id="tabs"></div>
 <input type="month" id="month" aria-label="Bulan">
@@ -43,6 +44,16 @@ li button{width:auto;padding:4px 10px;font-size:.85rem}
 </form>
 <h2>Pengeluaran per kategori</h2><div id="cats" class="box"></div>
 <h2>Riwayat</h2><ul id="list"></ul>
+<h2>Laporan &amp; Cadangan Data</h2>
+<div class="box tools">
+<button type="button" class="go" id="expCsv">Download Laporan Excel (.csv)</button>
+<div class="tools-row">
+<button type="button" id="expJson">Backup Data (.json)</button>
+<button type="button" id="impBtn">Pulihkan / Gabung Data</button>
+</div>
+<input type="file" id="impFile" accept=".json,application/json" hidden>
+<small id="toolMsg" role="status">Export Excel mengikuti bulan &amp; tab di atas. Backup menyimpan semua data untuk dipindah ke tablet lain.</small>
+</div>
 </main>
 <script>
 const $=id=>document.getElementById(id);
@@ -58,7 +69,6 @@ function cats(){const t=$("type").value,tr=t==="tr";$("book").hidden=$("cat").hi
 function render(){
  $("tabs").replaceChildren(...[["all","Gabungan"],["kedai","Roastery"],["rumah","Rumah"]].map(([k,l])=>{const b=el("button",l);b.type="button";b.setAttribute("aria-pressed",view===k);b.onclick=()=>{view=k;if(k!=="all"){$("book").value=k;cats()}render()};return b}));
  const m=data.filter(x=>x.date.startsWith($("month").value));
- // Transfer: keluar dari roastery, masuk ke rumah, tidak dihitung di gabungan
  const items=m.flatMap(x=>x.type!=="tr"?[x]:view==="all"?[]:[{...x,type:view==="kedai"?"out":"in",book:view,cat:"Ambil untuk rumah"}]).filter(x=>view==="all"||x.book===view);
  const tot=t=>items.filter(x=>x.type===t).reduce((s,x)=>s+x.amt,0),i=tot("in"),o=tot("out");
  $("sum").replaceChildren(el("small","Sisa bulan ini"),el("div",rp(i-o),"big "+(i<o?"out":"")),row("Pemasukan",rp(i),"in"),row("Pengeluaran",rp(o),"out"));
@@ -85,6 +95,52 @@ $("f").onsubmit=async e=>{e.preventDefault();
 $("amt").oninput=e=>{const n=e.target.value.replace(/\D/g,"");e.target.value=n?Number(n).toLocaleString("id-ID"):""};
 $("type").onchange=$("book").onchange=cats;$("month").onchange=render;
 $("month").value=today.slice(0,7);$("date").value=today;cats();render();
+
+const dl=(blob,name)=>{const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};
+$("expCsv").onclick=()=>{
+ const m=$("month").value;
+ const h=data.filter(x=>x.date.startsWith(m)&&(view==="all"||x.type==="tr"||x.book===view)).sort((a,b)=>a.date.localeCompare(b.date));
+ if(!h.length){$("toolMsg").textContent="Tidak ada transaksi di bulan/tab ini untuk di-export.";return}
+ const rows=[["Tanggal","Buku","Jenis","Kategori","Jumlah (Rp)","Catatan"]];
+ h.forEach(x=>{
+  const tr=x.type==="tr";
+  const buku=tr?"Transfer":x.book==="kedai"?"Roastery":"Rumah tangga";
+  const jenis=tr?"Ambil untuk rumah":x.type==="in"?"Pemasukan":"Pengeluaran";
+  const kat=tr?"Ambil untuk rumah":x.cat;
+  const note='"'+(x.note||"").replace(/"/g,'""')+'"';
+  rows.push([x.date,buku,jenis,'"'+kat+'"',x.amt,note]);
+ });
+ const csv="\uFEFF"+rows.map(r=>r.join(";")).join("\n");
+ dl(new Blob([csv],{type:"text/csv;charset=utf-8"}),`Laporan-Kas-${view}-${m}.csv`);
+ $("toolMsg").textContent=`Laporan ${m} berhasil diunduh (.csv).`;
+};
+$("expJson").onclick=()=>{
+ if(!data.length){$("toolMsg").textContent="Belum ada data untuk di-backup.";return}
+ dl(new Blob([JSON.stringify(data,null,2)],{type:"application/json"}),`Backup-BukuKas-${today}.json`);
+ $("toolMsg").textContent=`Backup ${data.length} transaksi berhasil diunduh.`;
+};
+$("impBtn").onclick=()=>$("impFile").click();
+$("impFile").onchange=async e=>{
+ const f=e.target.files[0];if(!f)return;
+ try{
+  const arr=JSON.parse(await f.text());
+  if(!Array.isArray(arr))throw 0;
+  let added=0;
+  for(const item of arr){
+   if(item&&item.id&&item.date&&typeof item.amt==="number"&&!data.some(d=>d.id===item.id)){
+    const clean={type:item.type||"out",book:item.book||"kedai",cat:item.cat||"",amt:item.amt,date:item.date,note:item.note||""};
+    if(col)await col.doc(item.id).set(clean);
+    data.push({...clean,id:item.id});
+    added++;
+   }
+  }
+  if(!col)local();
+  render();
+  $("toolMsg").textContent=added?`Berhasil menggabungkan ${added} transaksi baru!`:"Semua data di file backup sudah ada di perangkat ini.";
+ }catch(err){$("toolMsg").textContent="File backup tidak valid atau rusak."}
+ e.target.value="";
+};
+
 const ready=()=>{$("save").disabled=false;$("save").textContent="Simpan transaksi"};
 (async()=>{
  try{const db=window.claude&&await claude.use("db"),user=db&&await claude.use("user");
