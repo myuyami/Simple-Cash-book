@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="id"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Buku Kas Roastery &amp; Rumah</title>
+<meta name="claude:search" content="Aplikasi catatan pemasukan dan pengeluaran yang memisahkan kas kedai kopi roastery dan rumah tangga. Ada ringkasan bulanan, rincian per kategori, dan riwayat transaksi.">
+<style>
+:root{color-scheme:light;--bg:#eef0ea;--card:#fff;--ink:#231a14;--mute:#6d655d;--line:#d5d6cd;--acc:#7a4a25;--on:#fff;--in:#256b45;--out:#a8372b;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#191410;--card:#241d18;--ink:#f1e9df;--mute:#aa9e92;--line:#43372d;--acc:#d39a66;--on:#231a14;--in:#72cc9a;--out:#f08c7e}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#191410;--card:#241d18;--ink:#f1e9df;--mute:#aa9e92;--line:#43372d;--acc:#d39a66;--on:#231a14;--in:#72cc9a;--out:#f08c7e}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,sans-serif}
+main{max-width:520px;margin:auto;padding:16px}
+h1{font:600 1.5rem Georgia,serif;margin:0 0 12px}h2{font:600 1.1rem Georgia,serif;margin:24px 0 8px}
+button,input,select{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px;min-width:0;width:100%}
+button{cursor:pointer}button[aria-pressed=true],.go{background:var(--acc);color:var(--on);border-color:var(--acc)}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.tabs{display:flex;gap:6px;margin-bottom:8px}
+.box{background:var(--card);border-radius:12px;padding:14px;margin-top:8px}
+.big{font:600 2rem Georgia,serif}.row{display:flex;justify-content:space-between;gap:8px;align-items:center}
+.in{color:var(--in)}.out{color:var(--out)}small{color:var(--mute)}
+form{display:grid;gap:8px}
+.bar{height:8px;background:var(--acc);border-radius:4px;margin:3px 0 10px}
+li{list-style:none;border-bottom:1px solid var(--line);padding:8px 0}ul{padding:0;margin:0}
+li button{width:auto;padding:4px 10px;font-size:.85rem}
+</style><link rel="manifest" href="manifest.json"></head><body><main>
+<h1>Buku kas</h1>
+<div class="tabs" id="tabs"></div>
+<input type="month" id="month" aria-label="Bulan">
+<div class="box" id="sum"></div>
+<h2>Catat transaksi</h2>
+<form id="f" class="box">
+<select id="type" aria-label="Jenis"><option value="out">Pengeluaran</option><option value="in">Pemasukan</option><option value="tr">Ambil uang kedai untuk rumah</option></select>
+<select id="book" aria-label="Buku"><option value="kedai">Roastery</option><option value="rumah">Rumah tangga</option></select>
+<select id="cat" aria-label="Kategori"></select>
+<input id="amt" inputmode="numeric" placeholder="Jumlah (Rp)" aria-label="Jumlah" required>
+<input id="date" type="date" aria-label="Tanggal" required>
+<input id="note" placeholder="Catatan, mis. green bean Gayo 10 kg" aria-label="Catatan" maxlength="100">
+<button class="go" id="save" disabled>Memuat data…</button>
+<small id="msg" role="status"></small>
+</form>
+<h2>Pengeluaran per kategori</h2><div id="cats" class="box"></div>
+<h2>Riwayat</h2><ul id="list"></ul>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const C={kedai:{in:["Penjualan minuman","Penjualan biji sangrai","Jasa roasting","Grosir / reseller","Lainnya"],out:["Green bean","Susu & bahan","Kemasan","Gas & listrik","Gaji karyawan","Sewa tempat","Perawatan mesin","Pemasaran","Lainnya"]},
+rumah:{in:["Gaji lain","Usaha sampingan","Lainnya"],out:["Belanja dapur","Listrik, air, internet","Sekolah anak","Transportasi","Kesehatan","Cicilan","Tabungan","Hiburan","Lainnya"]}};
+const rp=n=>(n<0?"−":"")+"Rp"+Math.abs(n).toLocaleString("id-ID");
+const pad=n=>String(n).padStart(2,"0"),now=new Date();
+const today=now.getFullYear()+"-"+pad(now.getMonth()+1)+"-"+pad(now.getDate());
+let view="all",data=[],col=null,armed=null;
+const el=(t,txt,cls)=>{const e=document.createElement(t);if(txt!=null)e.textContent=txt;if(cls)e.className=cls;return e};
+const row=(a,b,cls)=>{const d=el("div",null,"row");d.append(el("span",a),el("span",b,cls));return d};
+function cats(){const t=$("type").value,tr=t==="tr";$("book").hidden=$("cat").hidden=tr;if(!tr)$("cat").replaceChildren(...C[$("book").value][t].map(c=>el("option",c)))}
+function render(){
+ $("tabs").replaceChildren(...[["all","Gabungan"],["kedai","Roastery"],["rumah","Rumah"]].map(([k,l])=>{const b=el("button",l);b.type="button";b.setAttribute("aria-pressed",view===k);b.onclick=()=>{view=k;if(k!=="all"){$("book").value=k;cats()}render()};return b}));
+ const m=data.filter(x=>x.date.startsWith($("month").value));
+ // Transfer: keluar dari roastery, masuk ke rumah, tidak dihitung di gabungan
+ const items=m.flatMap(x=>x.type!=="tr"?[x]:view==="all"?[]:[{...x,type:view==="kedai"?"out":"in",book:view,cat:"Ambil untuk rumah"}]).filter(x=>view==="all"||x.book===view);
+ const tot=t=>items.filter(x=>x.type===t).reduce((s,x)=>s+x.amt,0),i=tot("in"),o=tot("out");
+ $("sum").replaceChildren(el("small","Sisa bulan ini"),el("div",rp(i-o),"big "+(i<o?"out":"")),row("Pemasukan",rp(i),"in"),row("Pengeluaran",rp(o),"out"));
+ const g={};items.filter(x=>x.type==="out").forEach(x=>{const k=view==="all"?(x.book==="kedai"?"Roastery: ":"Rumah: ")+x.cat:x.cat;g[k]=(g[k]||0)+x.amt});
+ const bars=Object.entries(g).sort((a,b)=>b[1]-a[1]).flatMap(([k,v])=>{const p=Math.round(v/o*100),b=el("div",null,"bar");b.style.width=p+"%";return[row(k,rp(v)+" ("+p+"%)"),b]});
+ $("cats").replaceChildren(...bars.length?bars:[el("small","Belum ada pengeluaran bulan ini.")]);
+ const h=m.filter(x=>view==="all"||x.type==="tr"||x.book===view).sort((a,b)=>b.date.localeCompare(a.date));
+ $("list").replaceChildren(...h.map(x=>{const li=el("li"),tr=x.type==="tr",inc=x.type==="in"||(tr&&view==="rumah");
+  const sign=tr&&view==="all"?"⇄ ":inc?"+":"−";
+  li.append(row(tr?"Ambil untuk rumah":x.cat,sign+rp(x.amt),tr&&view==="all"?"":inc?"in":"out"));
+  const d=el("button",armed===x.id?"Yakin hapus?":"Hapus");d.onclick=()=>{if(armed!==x.id){armed=x.id;render()}else remove(x.id)};
+  const r=el("div",null,"row");r.append(el("small",[x.date,tr?"Transfer":x.book==="kedai"?"Roastery":"Rumah",x.note].filter(Boolean).join(", ")),d);li.append(r);return li}));
+ if(!h.length)$("list").append(el("li","Belum ada transaksi. Catat yang pertama di formulir atas."));
+}
+const local=()=>{try{localStorage.setItem("kas",JSON.stringify(data));return true}catch(e){return false}};
+async function remove(id){try{if(col)await col.doc(id).delete();data=data.filter(x=>x.id!==id);if(!col)local();render()}catch(e){$("msg").textContent="Gagal menghapus. Coba lagi."}}
+$("f").onsubmit=async e=>{e.preventDefault();
+ const amt=Number($("amt").value.replace(/\D/g,""));if(!amt){$("msg").textContent="Isi jumlah lebih dari 0.";return}
+ const t=$("type").value,x={type:t,book:t==="tr"?"kedai":$("book").value,cat:t==="tr"?"":$("cat").value,amt,date:$("date").value,note:$("note").value.trim()},id=Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+ $("save").disabled=true;
+ try{if(col)await col.doc(id).set(x);if(!data.some(y=>y.id===id))data.push({...x,id});const ok=col||local();$("month").value=x.date.slice(0,7);$("amt").value=$("note").value="";$("msg").textContent=ok?"Tersimpan.":"Tercatat, tapi hilang jika halaman ditutup.";render()}
+ catch(err){$("msg").textContent="Gagal menyimpan. Coba lagi."}
+ $("save").disabled=false};
+$("amt").oninput=e=>{const n=e.target.value.replace(/\D/g,"");e.target.value=n?Number(n).toLocaleString("id-ID"):""};
+$("type").onchange=$("book").onchange=cats;$("month").onchange=render;
+$("month").value=today.slice(0,7);$("date").value=today;cats();render();
+const ready=()=>{$("save").disabled=false;$("save").textContent="Simpan transaksi"};
+(async()=>{
+ try{const db=window.claude&&await claude.use("db"),user=db&&await claude.use("user");
+  if(db&&user){col=db.collection("data/users/"+await user.id()+"/tx");
+   col.onSnapshot(s=>{data=s.docs.map(d=>({...d.data(),id:d.id}));ready();render()},()=>{$("msg").textContent="Data tidak bisa dimuat. Muat ulang halaman."});return}
+ }catch(e){col=null}
+ try{data=JSON.parse(localStorage.getItem("kas"))||[]}catch(e){}
+ $("msg").textContent="Data hanya disimpan di perangkat ini.";ready();render()
+})();
+</script><script>if("serviceWorker" in navigator){navigator.serviceWorker.register("./sw.js");}</script></body></html>
