@@ -1,6 +1,6 @@
 {
-  "name": "Buku Kas Roastery & Rumah",
-  "short_name": "Buku Kas",
+  "name": "Roastery & House Cash Book",
+  "short_name": "Cash Book",
   "start_url": "./index.html",
   "display": "standalone",
   "background_color": "#ffffff",
