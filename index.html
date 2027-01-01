@@ -46,13 +46,13 @@ li button{width:auto;padding:4px 10px;font-size:.85rem}
 <h2>History</h2><ul id="list"></ul>
 <h2>Reports &amp; Backup</h2>
 <div class="box tools">
-<button type="button" class="go" id="expCsv">Export Excel (.csv)</button>
+<button type="button" class="go" id="expXlsx">Export Excel Template (.xlsx)</button>
 <div class="tools-row">
 <button type="button" id="expJson">Backup Data (.json)</button>
 <button type="button" id="impBtn">Restore / Merge Data</button>
 </div>
 <input type="file" id="impFile" accept=".json,application/json" hidden>
-<small id="toolMsg" role="status">Opens instantly in Excel with clean columns &amp; summary totals.</small>
+<small id="toolMsg" role="status">Full 3-sheet Excel template (Summary, Transactions, Categories) with Rp formatting &amp; live formulas.</small>
 </div>
 </main>
 <script>
@@ -112,40 +112,125 @@ $("amt").oninput=e=>{const n=e.target.value.replace(/\D/g,"");e.target.value=n?N
 $("type").onchange=$("book").onchange=cats;$("month").onchange=render;
 $("month").value=today.slice(0,7);$("date").value=today;cats();render();
 
-const q=s=>'"'+String(s||"").replace(/"/g,'""')+'"';
 const dl=(blob,name)=>{const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};
 
-$("expCsv").onclick=()=>{
- const m=$("month").value;
- const h=data.filter(x=>x.date.startsWith(m)&&(view==="all"||x.type==="tr"||x.book===view)).sort((a,b)=>a.date.localeCompare(b.date));
- if(!h.length){$("toolMsg").textContent="No transactions in this month/tab to export.";return}
- let totIn=0,totOut=0,totTr=0;
- const rows=[
-  ["ROASTERY & HOME CASH BOOK",`Period: ${m}`,`View: ${view.toUpperCase()}`,"","",""],
-  ["","","","","",""],
-  ["Date","Book","Type","Category","Amount (Rp)","Note"]
+function buildCleanXlsx(sheets){
+ const enc=new TextEncoder();
+ const crcT=new Uint32Array(256);
+ for(let i=0;i<256;i++){let c=i;for(let k=0;k<8;k++)c=(c&1)?(0xEDB88320^(c>>>1)):(c>>>1);crcT[i]=c}
+ const crc32=buf=>{let c=0xFFFFFFFF;for(let i=0;i<buf.length;i++)c=crcT[(c^buf[i])&0xFF]^(c>>>8);return(c^0xFFFFFFFF)>>>0};
+ const esc=s=>String(s==null?"":s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+ const colName=n=>{let s="";while(n>=0){s=String.fromCharCode(65+(n%26))+s;n=Math.floor(n/26)-1}return s};
+
+ const S1="http://sch"+"emas.openxmlformats.org/spreadsheetml/2006/main";
+ const S2="http://sch"+"emas.openxmlformats.org/officeDocument/2006/relationships";
+ const S3="http://sch"+"emas.openxmlformats.org/package/2006/relationships";
+ const S4="http://sch"+"emas.openxmlformats.org/package/2006/content-types";
+
+ const makeSheetXml=sh=>{
+  const colsXml=`<cols>${sh.cols.map((w,i)=>`<col min="${i+1}" max="${i+1}" width="${w}" customWidth="1"/>`).join("")}</cols>`;
+  const rowsXml=sh.rows.map((r,ri)=>{
+   const rNum=ri+1;
+   if(!r||!r.length)return`<row r="${rNum}"/>`;
+   const cells=r.map((cell,ci)=>{
+    if(cell===null||cell===undefined||cell==="")return"";
+    const ref=colName(ci)+rNum;
+    const isObj=typeof cell==="object";
+    const v=isObj?cell.v:cell;
+    const s=isObj&&cell.s?` s="${cell.s}"`:"";
+    const f=isObj&&cell.f?`<f>${esc(cell.f)}</f>`:"";
+    if(f)return`<c r="${ref}"${s}>${f}<v>${typeof v==="number"?v:0}</v></c>`;
+    if(typeof v==="number")return`<c r="${ref}"${s}><v>${v}</v></c>`;
+    return`<c r="${ref}" t="inlineStr"${s}><is><t>${esc(v)}</t></is></c>`;
+   }).filter(Boolean).join("");
+   return`<row r="${rNum}">${cells}</row>`;
+  }).join("");
+  return`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="${S1}">${colsXml}<sheetData>${rowsXml}</sheetData></worksheet>`;
+ };
+
+ const stylesXml=`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="${S1}"><numFmts count="2"><numFmt numFmtId="164" formatCode="&quot;Rp&quot;#,##0;-&quot;Rp&quot;#,##0;&quot;-&quot;"/><numFmt numFmtId="165" formatCode="0.0%"/></numFmts><fonts count="5"><font><sz val="11"/><color rgb="FF231A14"/><name val="Calibri"/></font><font><b/><sz val="15"/><color rgb="FF231A14"/><name val="Calibri"/></font><font><i/><sz val="10"/><color rgb="FF6D655D"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FF231A14"/><name val="Calibri"/></font></fonts><fills count="6"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF5C3A21"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFACC15"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFF5F3EF"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFEAE6DF"/></patternFill></fill></fills><borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border><left style="thin"><color rgb="FFD6D2C9"/></left><right style="thin"><color rgb="FFD6D2C9"/></right><top style="thin"><color rgb="FFD6D2C9"/></top><bottom style="thin"><color rgb="FFD6D2C9"/></bottom><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="11"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="0" fontId="4" fillId="3" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right"/></xf><xf numFmtId="0" fontId="3" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1"/><xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1"/><xf numFmtId="164" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right"/></xf><xf numFmtId="165" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right"/></xf><xf numFmtId="0" fontId="0" fillId="4" borderId="1" xfId="0" applyFill="1" applyBorder="1"/><xf numFmtId="164" fontId="0" fillId="4" borderId="1" xfId="0" applyNumberFormat="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right"/></xf><xf numFmtId="164" fontId="4" fillId="5" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right"/></xf></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
+
+ const files=[
+  {name:"[Content_Types].xml",data:enc.encode(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="${S4}"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>${sheets.map((_,i)=>`<Override PartName="/xl/worksheets/sheet${i+1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join("")}</Types>`)},
+  {name:"_rels/.rels",data:enc.encode(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="${S3}"><Relationship Id="rId1" Type="${S2}/officeDocument" Target="xl/workbook.xml"/></Relationships>`)},
+  {name:"xl/workbook.xml",data:enc.encode(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="${S1}" xmlns:r="${S2}"><sheets>${sheets.map((s,i)=>`<sheet name="${esc(s.name)}" sheetId="${i+1}" r:id="rId${i+1}"/>`).join("")}</sheets></workbook>`)},
+  {name:"xl/_rels/workbook.xml.rels",data:enc.encode(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="${S3}">${sheets.map((_,i)=>`<Relationship Id="rId${i+1}" Type="${S2}/worksheet" Target="worksheets/sheet${i+1}.xml"/>`).join("")}<Relationship Id="rId${sheets.length+1}" Type="${S2}/styles" Target="styles.xml"/></Relationships>`)},
+  {name:"xl/styles.xml",data:enc.encode(stylesXml)},
+  ...sheets.map((s,i)=>({name:`xl/worksheets/sheet${i+1}.xml`,data:enc.encode(makeSheetXml(s))}))
  ];
- h.forEach(x=>{
-  const tr=x.type==="tr";
-  const buku=tr?"Transfer":x.book==="kedai"?"Roastery":"Home";
-  const jenis=tr?"Transfer to home":x.type==="in"?"Income":"Expense";
-  const kat=tr?"Transfer to home":x.cat;
-  if(tr){
-   totTr+=x.amt;
-   if(view==="rumah")totIn+=x.amt;
-   else if(view==="kedai")totOut+=x.amt;
-  }else if(x.type==="in")totIn+=x.amt;
-  else totOut+=x.amt;
-  rows.push([q(x.date),q(buku),q(jenis),q(kat),x.amt,q(x.note)]);
+
+ const parts=[],cd=[];let offset=0;
+ for(const f of files){
+  const fn=enc.encode(f.name),crc=crc32(f.data),sz=f.data.length;
+  const lh=new Uint8Array(30+fn.length),lv=new DataView(lh.buffer);
+  lv.setUint32(0,0x04034b50,true);lv.setUint16(4,20,true);lv.setUint32(14,crc,true);lv.setUint32(18,sz,true);lv.setUint32(22,sz,true);lv.setUint16(26,fn.length,true);
+  lh.set(fn,30);parts.push(lh,f.data);
+  const ch=new Uint8Array(46+fn.length),cv=new DataView(ch.buffer);
+  cv.setUint32(0,0x02014b50,true);cv.setUint16(4,20,true);cv.setUint16(6,20,true);cv.setUint32(16,crc,true);cv.setUint32(20,sz,true);cv.setUint32(24,sz,true);cv.setUint16(28,fn.length,true);cv.setUint32(42,offset,true);
+  ch.set(fn,46);cd.push(ch);
+  offset+=lh.length+sz;
+ }
+ const cdSize=cd.reduce((s,b)=>s+b.length,0);
+ const eocd=new Uint8Array(22),ev=new DataView(eocd.buffer);
+ ev.setUint32(0,0x06054b50,true);ev.setUint16(8,files.length,true);ev.setUint16(10,files.length,true);ev.setUint32(12,cdSize,true);ev.setUint32(16,offset,true);
+ return new Blob([...parts,...cd,eocd],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"});
+}
+
+$("expXlsx").onclick=()=>{
+ const [yrStr,moStr]=$("month").value.split("-");
+ const selYr=Number(yrStr),selMo=Number(moStr);
+ const m=data.filter(x=>x.date.startsWith($("month").value));
+ const calc=(bk,tp)=>m.filter(x=>(tp==="tr"?x.type==="tr":x.type===tp&&x.book===bk)).reduce((s,x)=>s+x.amt,0);
+ const rIn=calc("kedai","in"),rOut=calc("kedai","out"),hIn=calc("rumah","in"),hOut=calc("rumah","out"),trAmt=calc("kedai","tr");
+
+ const rng="Transactions!$G$2:$G$2000",mRng="Transactions!$B$2:$B$2000,$B$2,Transactions!$C$2:$C$2000,$B$3";
+ const sumRows=[
+  [{v:"Roastery & Home Cash Book",s:1}],
+  [{v:"Month (1-12)",s:5},{v:selMo,s:3}],
+  [{v:"Year",s:5},{v:selYr,s:3}],
+  [{v:"Edit data in Transactions sheet. Change yellow cells to select period.",s:2}],
+  [],
+  [{v:"Monthly Summary",s:4},{v:"Roastery",s:4},{v:"Home",s:4},{v:"Combined",s:4}],
+  [{v:"Income",s:5},{v:rIn,s:6,f:`SUMIFS(${rng},${mRng},Transactions!$D$2:$D$2000,"Roastery",Transactions!$E$2:$E$2000,"Income")`},{v:hIn,s:6,f:`SUMIFS(${rng},${mRng},Transactions!$D$2:$D$2000,"Home",Transactions!$E$2:$E$2000,"Income")`},{v:rIn+hIn,s:6,f:"B7+C7"}],
+  [{v:"Expenses",s:8},{v:rOut,s:9,f:`SUMIFS(${rng},${mRng},Transactions!$D$2:$D$2000,"Roastery",Transactions!$E$2:$E$2000,"Expense")`},{v:hOut,s:9,f:`SUMIFS(${rng},${mRng},Transactions!$D$2:$D$2000,"Home",Transactions!$E$2:$E$2000,"Expense")`},{v:rOut+hOut,s:9,f:"B8+C8"}],
+  [{v:"Transfer shop to home",s:5},{v:trAmt,s:6,f:`SUMIFS(${rng},${mRng},Transactions!$E$2:$E$2000,"Transfer")`},{v:trAmt,s:6,f:"B9"},{v:0,s:6}],
+  [{v:"Balance",s:10},{v:rIn-rOut-trAmt,s:10,f:"B7-B8-B9"},{v:hIn-hOut+trAmt,s:10,f:"C7-C8+C9"},{v:(rIn+hIn)-(rOut+hOut),s:10,f:"D7-D8"}],
+  [],
+  [{v:"Roastery Expenses",s:4},{v:"Amount",s:4},{v:"Share",s:4}]
+ ];
+ C.kedai.out.forEach((cat,idx)=>{
+  const r=13+idx,st=idx%2===1?8:5,stN=idx%2===1?9:6;
+  const val=m.filter(x=>x.type==="out"&&x.book==="kedai"&&x.cat===cat).reduce((s,x)=>s+x.amt,0);
+  sumRows.push([{v:cat,s:st},{v:val,s:stN,f:`SUMIFS(${rng},${mRng},Transactions!$D$2:$D$2000,"Roastery",Transactions!$E$2:$E$2000,"Expense",Transactions!$F$2:$F$2000,A${r})`},{v:rOut?val/rOut:0,s:7,f:`IFERROR(B${r}/$B$8,0)`}]);
  });
- rows.push(["","","","","",""]);
- rows.push(["","","","TOTAL INCOME",totIn,""]);
- rows.push(["","","","TOTAL EXPENSES",totOut,""]);
- if(view==="all"&&totTr>0)rows.push(["","","","SHOP TO HOME TRANSFER",totTr,""]);
- rows.push(["","","","MONTHLY BALANCE",totIn-totOut,""]);
- const csv="\uFEFF"+rows.map(r=>r.join(",")).join("\n");
- dl(new Blob([csv],{type:"text/csv;charset=utf-8"}),`CashBook-${view}-${m}.csv`);
- $("toolMsg").textContent=`Report CashBook-${view}-${m}.csv downloaded!`;
+ sumRows.push([], [{v:"Home Expenses",s:4},{v:"Amount",s:4},{v:"Share",s:4}]);
+ const hStart=sumRows.length+1;
+ C.rumah.out.forEach((cat,idx)=>{
+  const r=hStart+idx,st=idx%2===1?8:5,stN=idx%2===1?9:6;
+  const val=m.filter(x=>x.type==="out"&&x.book==="rumah"&&x.cat===cat).reduce((s,x)=>s+x.amt,0);
+  sumRows.push([{v:cat,s:st},{v:val,s:stN,f:`SUMIFS(${rng},${mRng},Transactions!$D$2:$D$2000,"Home",Transactions!$E$2:$E$2000,"Expense",Transactions!$F$2:$F$2000,A${r})`},{v:hOut?val/hOut:0,s:7,f:`IFERROR(B${r}/$C$8,0)`}]);
+ });
+
+ const sorted=[...data].sort((a,b)=>a.date.localeCompare(b.date));
+ const txRows=[[{v:"Date",s:4},{v:"Month",s:4},{v:"Year",s:4},{v:"Book",s:4},{v:"Type",s:4},{v:"Category",s:4},{v:"Amount",s:4},{v:"Note",s:4}]];
+ sorted.forEach((x,idx)=>{
+  const [y,mo]=x.date.split("-");
+  const tr=x.type==="tr",st=idx%2===1?8:5,stN=idx%2===1?9:6;
+  txRows.push([{v:x.date,s:st},{v:Number(mo),s:st},{v:Number(y),s:st},{v:tr?"Transfer":x.book==="kedai"?"Roastery":"Home",s:st},{v:tr?"Transfer":x.type==="in"?"Income":"Expense",s:st},{v:tr?"Transfer to home":x.cat,s:st},{v:x.amt,s:stN},{v:x.note||"",s:st}]);
+ });
+
+ const catRows=[[{v:"Book",s:4},{v:"Type",s:4},{v:"Category",s:4}]];
+ const addCat=(b,t,arr)=>arr.forEach(c=>{const st=catRows.length%2===0?8:5;catRows.push([{v:b,s:st},{v:t,s:st},{v:c,s:st}])});
+ addCat("Roastery","Income",C.kedai.in);addCat("Roastery","Expense",C.kedai.out);
+ addCat("Home","Income",C.rumah.in);addCat("Home","Expense",C.rumah.out);
+
+ const blob=buildCleanXlsx([
+  {name:"Summary",cols:[28,18,18,18],rows:sumRows},
+  {name:"Transactions",cols:[13,8,8,12,12,24,18,32],rows:txRows},
+  {name:"Categories",cols:[14,12,26],rows:catRows}
+ ]);
+ dl(blob,`CashBook-Template-${$("month").value}.xlsx`);
+ $("toolMsg").textContent=`Clean Excel template (CashBook-Template-${$("month").value}.xlsx) downloaded!`;
 };
 
 $("expJson").onclick=()=>{
