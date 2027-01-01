@@ -1,4 +1,4 @@
-const CACHE_NAME = 'kas-v7';
+const CACHE_NAME = 'kas-v8';
 self.addEventListener('install', e => {
   self.skipWaiting();
   e.waitUntil(caches.open(CACHE_NAME).then(c => c.addAll(['./', './index.html', './manifest.json', './icon.png'])));
